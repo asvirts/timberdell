@@ -1,0 +1,39 @@
+{
+  "name": "timberdell",
+  "version": "1.0.0",
+  "description": "Timberdell — Old Testament Multiplayer 3D RPG powered by YouVersion Platform, TanStack Start & Cloudflare Workers",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "vite dev --port 3000",
+    "build": "vite build",
+    "preview": "vite preview --port 3000",
+    "deploy": "npm run build && cf deploy --prebuilt",
+    "cf-typegen": "cf workers types",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@tanstack/react-router": "^1.171.0",
+    "@tanstack/react-start": "^1.170.1",
+    "@youversion/platform-core": "^3.3.0",
+    "@youversion/platform-react-hooks": "^3.3.0",
+    "@youversion/platform-react-ui": "^3.3.0",
+    "lucide-react": "^1.91.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.3",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.187.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "cf": "^1.1.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.8.3",
+    "vite": "^8.4.2"
+  }
+}

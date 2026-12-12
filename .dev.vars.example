@@ -1,0 +1,7 @@
+# Optional: Live YouVersion Platform App Key (from https://platform.youversion.com)
+# Copy this file to .dev.vars for local Cloudflare Workers dev, or set as Workers secrets in production:
+#   npx wrangler secret put YVP_APP_KEY
+#   npx wrangler secret put VITE_YVP_APP_KEY
+YVP_APP_KEY=
+VITE_YVP_APP_KEY=
+VITE_YVP_AUTH_REDIRECT_URL=http://localhost:3000

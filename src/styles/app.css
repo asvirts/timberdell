@@ -1,0 +1,40 @@
+@import "tailwindcss";
+@import "@youversion/platform-react-ui/styles.css";
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: #140f0a;
+  color: #f5edd8;
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.osrs-panel {
+  border: 2px solid #78603a;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #2b2217 0%, #1d160f 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 226, 158, 0.14),
+    0 4px 14px rgba(0, 0, 0, 0.55);
+}
+
+/* Crisp thin stone scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #140f0a;
+}
+::-webkit-scrollbar-thumb {
+  background: #5c4829;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #8c7042;
+}
