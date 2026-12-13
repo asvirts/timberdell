@@ -40,8 +40,8 @@ import { SanctuaryScrollModal } from "./SanctuaryScrollModal";
 import { WorldCanvas } from "./WorldCanvas";
 
 const ROBE_CHOICES = [
-  { label: "Tribe of Judah Blue", hex: "#3c6996" },
   { label: "Tabernacle Crimson", hex: "#8f3229" },
+  { label: "Tribe of Judah Blue", hex: "#3c6996" },
   { label: "Galilee Olive", hex: "#4d7841" },
   { label: "Royal Tyrian Purple", hex: "#6a3d7a" },
   { label: "Desert Ochre", hex: "#9c6b36" },
@@ -426,7 +426,7 @@ export function TimberdellGame() {
 
             <div>
               <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[#d4c39d]">
-                Choose Your Judean Tunic
+                Choose Your Woven Sash
               </label>
               <div className="flex flex-wrap gap-2">
                 {ROBE_CHOICES.map((c) => (
