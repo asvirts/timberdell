@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { PublicPlayerState } from "@/shared/types";
-import type { HumanoidRig, QuadrupedRig } from "./albionMeshes";
+import type { HumanoidRig, QuadrupedRig, SheepRig } from "./albionMeshes";
 import type { AlbionMaterialPack } from "./albionTextures";
 
 /**
@@ -319,17 +319,17 @@ export function updateHumanoidRig(
   // Decay hit recoil
   anim.hitRecoil = damp(anim.hitRecoil, 0, 11, dt);
 
-  // === BASE POSE TARGETS (Smoothly damped every frame!) ===
-  let hipsY = 0.78 + Math.abs(sinP) * 0.075 * m + breath * 0.012 * (1 - m);
+  // === BASE POSE TARGETS (Grounded at hipsY = 0.96 for realistic heroic proportions!) ===
+  let hipsY = 0.96 + Math.abs(sinP) * 0.068 * m + breath * 0.011 * (1 - m);
   let hipsRotY = sinP * 0.14 * m;
-  let hipsRotZ = cosP * 0.055 * m;
+  let hipsRotZ = cosP * 0.05 * m;
 
-  let spineRotX = 0.14 * m + breath * 0.022 * (1 - m) - anim.hitRecoil * 0.34;
-  let spineRotY = -sinP * 0.18 * m + breathSlow * 0.03 * (1 - m);
+  let spineRotX = 0.12 * m + breath * 0.02 * (1 - m) - anim.hitRecoil * 0.34;
+  let spineRotY = -sinP * 0.17 * m + breathSlow * 0.028 * (1 - m);
   let spineRotZ = -anim.turnVelocity * 0.045 * m;
 
-  let headRotX = -0.08 * m + breath * 0.025;
-  let headRotY = breathSlow * 0.09 * (1 - m);
+  let headRotX = -0.06 * m + breath * 0.022;
+  let headRotY = breathSlow * 0.08 * (1 - m);
 
   // Natural NPC / player head tracking toward nearby look target!
   if (opts.lookAtWorldPos && m < 0.2 && opts.action === "idle") {
@@ -344,30 +344,47 @@ export function updateHumanoidRig(
     }
   }
 
-  // Legs: natural thigh reach + real knee flexion on forward swing-through (NO wooden stilts!)
-  let lThighX = sinP * 0.66 * m;
-  let rThighX = -sinP * 0.66 * m;
-  let lKneeX = Math.max(0, -cosP) * 0.9 * m + 0.06 * (1 - m);
-  let rKneeX = Math.max(0, cosP) * 0.9 * m + 0.06 * (1 - m);
+  // Legs: natural thigh reach + real knee flexion on forward swing-through
+  let lThighX = sinP * 0.62 * m;
+  let rThighX = -sinP * 0.62 * m;
+  let lKneeX = Math.max(0, -cosP) * 0.86 * m + 0.05 * (1 - m);
+  let rKneeX = Math.max(0, cosP) * 0.86 * m + 0.05 * (1 - m);
 
-  // Arms: natural jog swing + bent elbows + slight outward clearance
-  let lShX = -sinP * 0.56 * m - 0.08 * (1 - m);
-  let lShZ = -0.14 - 0.04 * breath * (1 - m);
-  let lElbX = -0.42 - Math.max(0, sinP) * 0.42 * m - 0.16 * (1 - m);
+  // Anatomically right-handed arms:
+  // leftArm is on +X -> +Z swings outward; rightArm is on -X -> -Z swings outward!
+  let lShX = -sinP * 0.5 * m - 0.12 * (1 - m);
+  let lShZ = 0.16 + 0.03 * breath * (1 - m);
+  let lElbX = -0.38 - Math.max(0, sinP) * 0.36 * m - 0.22 * (1 - m);
 
-  let rShX = sinP * 0.56 * m - 0.08 * (1 - m);
-  let rShZ = 0.14 + 0.04 * breath * (1 - m);
-  let rElbX = -0.42 - Math.max(0, -sinP) * 0.42 * m - 0.16 * (1 - m);
+  let rShX = sinP * 0.5 * m - 0.1 * (1 - m);
+  let rShZ = -0.16 - 0.03 * breath * (1 - m);
+  let rElbX = -0.38 - Math.max(0, -sinP) * 0.36 * m - 0.18 * (1 - m);
   let rShY = 0;
 
-  // Shepherd/Scribe staff resting pose
-  if (rig.hasStaff && m < 0.3) {
-    rShX = -0.48 + breath * 0.03;
-    rElbX = -0.45;
+  // Dynamic Shepherd's Crook <-> Belt Hatchet swap for travelers!
+  const act = opts.action;
+  const usingActiveTool = act === "combat" || act === "woodcutting" || act === "mining";
+  if (rig.travelStaff && rig.activeTool) {
+    rig.travelStaff.visible = !usingActiveTool;
+    rig.activeTool.visible = usingActiveTool;
+    if (rig.beltTool) rig.beltTool.visible = !usingActiveTool;
+  }
+
+  // Heroic Shepherd's Crook resting/walking grip (upright grounded staff in right hand!)
+  const holdingStaff = Boolean(rig.hasStaff && (!rig.activeTool || !rig.activeTool.visible));
+  if (holdingStaff) {
+    if (m < 0.3) {
+      rShX = -0.26 + breath * 0.025;
+      rShZ = -0.18;
+      rElbX = -0.56;
+    } else {
+      rShX = -0.22 + sinP * 0.24 * m;
+      rShZ = -0.18;
+      rElbX = -0.52;
+    }
   }
 
   // === WEIGHTED MULTI-PHASE ACTION OVERLAYS ===
-  const act = opts.action;
   if (act === "combat" || act === "woodcutting" || act === "mining") {
     const cycleSpeed = act === "combat" ? (rig.isGoliath ? 0.68 : 0.92) : 0.88;
     anim.actionPhase += dt * cycleSpeed;
@@ -390,7 +407,7 @@ export function updateHumanoidRig(
       if (act === "combat") {
         const slashColor = rig.isGoliath ? "#ff7a59" : rig.isSling ? "#93c5fd" : "#ffe484";
         vfx.spawnSlash(
-          opts.worldPos.clone().add(new THREE.Vector3(Math.sin(anim.currYaw) * 0.55 * sc, 1.12 * sc, Math.cos(anim.currYaw) * 0.55 * sc)),
+          opts.worldPos.clone().add(new THREE.Vector3(Math.sin(anim.currYaw) * 0.55 * sc, 1.18 * sc, Math.cos(anim.currYaw) * 0.55 * sc)),
           anim.currYaw,
           slashColor,
           rig.isGoliath ? 1.55 : 0.95,
@@ -399,7 +416,7 @@ export function updateHumanoidRig(
         vfx.spawnBurst(fxPos, slashColor, rig.isGoliath ? 7 : 4, 2.2);
       } else if (act === "woodcutting") {
         vfx.spawnSlash(
-          opts.worldPos.clone().add(new THREE.Vector3(Math.sin(anim.currYaw) * 0.55, 1.1, Math.cos(anim.currYaw) * 0.55)),
+          opts.worldPos.clone().add(new THREE.Vector3(Math.sin(anim.currYaw) * 0.55, 1.15, Math.cos(anim.currYaw) * 0.55)),
           anim.currYaw,
           "#fde68a",
           0.75,
@@ -417,79 +434,84 @@ export function updateHumanoidRig(
       if (p < 0.42) {
         const spin = p * Math.PI * 6;
         rShX = -2.35 + Math.cos(spin) * 0.35;
-        rShZ = 0.55 + Math.sin(spin) * 0.35;
+        rShZ = -0.52 - Math.sin(spin) * 0.32;
         rElbX = -0.35;
-        spineRotY = -0.32;
-        lShX = -0.7;
-        lElbX = -0.6;
+        spineRotY = 0.32;
+        lShX = -0.68;
+        lShZ = 0.24;
+        lElbX = -0.62;
       } else {
         const release = Math.max(0, 1 - (p - 0.42) / 0.58);
         rShX = -0.4 - release * 0.9;
-        rShZ = 0.22;
+        rShZ = -0.22;
         rElbX = -0.25;
-        spineRotY = 0.42 * release;
+        spineRotY = -0.42 * release;
         spineRotX = 0.2 * release;
       }
     } else if (act === "combat" && rig.isSpear) {
       // Heavy Goliath / Philistine two-phase spear pullback -> lunge thrust!
-      hipsY = 0.75 - Math.max(0, -sw) * 0.06;
-      spineRotY = -sw * 0.52;
+      hipsY = 0.93 - Math.max(0, -sw) * 0.06;
+      spineRotY = sw * 0.5;
       spineRotX = 0.08 + Math.max(0, sw) * 0.24;
       rShX = -1.15 - sw * 0.55;
-      rShZ = 0.32 - sw * 0.16;
+      rShZ = -0.3 + sw * 0.14;
       rElbX = -0.95 + Math.max(0, sw) * 0.82;
-      lShX = -0.95 + sw * 0.22;
-      lShZ = -0.28;
+      lShX = -0.92 + sw * 0.2;
+      lShZ = 0.28;
       lElbX = -0.92;
-      lThighX = -0.24;
-      rThighX = 0.28;
-      lKneeX = 0.34;
-      rKneeX = 0.26;
+      lThighX = 0.26;
+      rThighX = -0.24;
+      lKneeX = 0.26;
+      rKneeX = 0.34;
     } else if (act === "combat") {
-      // Athletic diagonal warrior cleave with shield guard & lunge!
-      hipsY = 0.75 - Math.max(0, -sw) * 0.05;
-      spineRotY = sw * 0.55;
+      // Athletic diagonal warrior cleave with bronze shield guard!
+      hipsY = 0.93 - Math.max(0, -sw) * 0.05;
+      spineRotY = -sw * 0.52;
       spineRotX = 0.12 + Math.max(0, sw) * 0.18;
       rShX = -1.35 + sw * 1.15;
-      rShY = sw * 0.45;
-      rShZ = 0.42 - sw * 0.35;
+      rShY = -sw * 0.42;
+      rShZ = -0.38 + sw * 0.28;
       rElbX = -0.72 + Math.max(0, sw) * 0.45;
-      lShX = -0.82 - sw * 0.15;
-      lShZ = -0.26;
-      lElbX = -1.05;
-      lThighX = -0.22;
-      rThighX = 0.24;
-      lKneeX = 0.32;
-      rKneeX = 0.22;
+      lShX = -0.8 - sw * 0.14;
+      lShZ = 0.26;
+      lElbX = -1.02;
+      lThighX = 0.24;
+      rThighX = -0.22;
+      lKneeX = 0.22;
+      rKneeX = 0.32;
     } else {
       // Weighty Woodcutting / Mining chop with full torso engagement!
-      hipsY = 0.76 - Math.max(0, sw) * 0.07;
+      hipsY = 0.93 - Math.max(0, sw) * 0.07;
       spineRotX = 0.12 + sw * 0.28;
-      spineRotY = -0.25 + sw * 0.48;
+      spineRotY = 0.24 - sw * 0.45;
       rShX = -1.45 + sw * 1.35;
-      rShZ = 0.28 - sw * 0.2;
+      rShZ = -0.26 + sw * 0.16;
       rElbX = -0.65 + Math.max(0, sw) * 0.35;
-      lShX = -1.1 + sw * 0.85;
-      lShZ = -0.18;
-      lElbX = -0.78;
-      lThighX = -0.18;
-      rThighX = 0.22;
-      lKneeX = 0.28;
-      rKneeX = 0.2;
+      lShX = -1.05 + sw * 0.78;
+      lShZ = 0.22;
+      lElbX = -0.76;
+      lThighX = 0.22;
+      rThighX = -0.18;
+      lKneeX = 0.2;
+      rKneeX = 0.28;
     }
   } else if (act === "fishing") {
     const tug = Math.sin(t * 3.2) * 0.14 + Math.sin(t * 7.5) * 0.04;
     spineRotX = 0.14 + tug * 0.25;
     rShX = -1.05 + tug;
+    rShZ = -0.16;
     rElbX = -0.58 - tug * 0.4;
     lShX = -0.78 + tug * 0.5;
+    lShZ = 0.18;
     lElbX = -0.72;
   } else if (act === "harvesting" || act === "cooking") {
     const work = Math.sin(t * 5.2);
-    hipsY = 0.72 + work * 0.025;
+    hipsY = 0.89 + work * 0.025;
     spineRotX = 0.36 + work * 0.08;
     rShX = -0.95 + work * 0.24;
+    rShZ = -0.16;
     lShX = -0.95 - work * 0.24;
+    lShZ = 0.16;
     rElbX = -0.75;
     lElbX = -0.75;
     lKneeX = 0.32;
@@ -523,7 +545,7 @@ export function updateHumanoidRig(
   rig.rightShoulder.rotation.z = damp(rig.rightShoulder.rotation.z, rShZ, k, dt);
   rig.rightElbow.rotation.x = damp(rig.rightElbow.rotation.x, rElbX, k, dt);
 
-  // === 3-BONE FLOWING CLOAK CLOTH PHYSICS ===
+  // === 3-BONE FLOWING CLOAK & HANGING SASH-TAIL PHYSICS ===
   const wind = Math.sin(t * 2.8 + anim.idleSeed) * 0.06 + Math.sin(t * 5.1 + anim.idleSeed) * 0.025;
   for (let i = 0; i < rig.cloakSegments.length; i++) {
     const seg = rig.cloakSegments[i];
@@ -534,6 +556,27 @@ export function updateHumanoidRig(
     seg.rotation.x = damp(seg.rotation.x, targetPitch, 9 - i * 1.5, dt);
     seg.rotation.z = damp(seg.rotation.z, targetWhipZ, 8 - i * 1.5, dt);
   }
+
+  if (rig.sashTails) {
+    for (let i = 0; i < rig.sashTails.length; i++) {
+      const tail = rig.sashTails[i];
+      const swing = Math.sin(t * 3.2 + i * 1.1 + anim.idleSeed) * 0.04 + sinP * 0.16 * m;
+      tail.rotation.x = damp(tail.rotation.x, -0.05 - Math.abs(swing) * 0.65 - m * 0.1, 10, dt);
+    }
+  }
+}
+
+/**
+ * Updates grazing desert Awassi sheep with gentle head-dip grazing & breathing.
+ */
+export function updateSheepRig(sheep: SheepRig, dt: number, t: number) {
+  const cycle = Math.sin(t * 0.55 + sheep.seed);
+  const grazing = cycle > -0.15;
+  const targetNeck = grazing ? 0.58 + Math.sin(t * 4.5 + sheep.seed) * 0.08 : 0.04;
+  const targetHeadYaw = grazing ? Math.sin(t * 1.4 + sheep.seed) * 0.12 : Math.sin(t * 0.8 + sheep.seed) * 0.28;
+  sheep.neck.rotation.x = damp(sheep.neck.rotation.x, targetNeck, 5, dt);
+  sheep.head.rotation.y = damp(sheep.head.rotation.y, targetHeadYaw, 5, dt);
+  sheep.body.position.y = 0.52 + Math.sin(t * 2.1 + sheep.seed) * 0.008;
 }
 
 /**

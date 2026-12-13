@@ -8,25 +8,26 @@ import {
   buildAlbionMonster,
   buildAlbionMonument,
   buildAlbionResource,
+  buildDesertSheep,
   createCurvedGrassTuftGeometry,
   type CharacterRig,
   type HumanoidRig,
+  type SheepRig,
 } from "@/lib/graphics/albionMeshes";
-import { createAlbionMaterialPack, createAlbionSkyDome } from "@/lib/graphics/albionTextures";
+import {
+  createAlbionMaterialPack,
+  createAlbionSkyDome,
+  createDesertEnvMap,
+} from "@/lib/graphics/albionTextures";
 import {
   createAnimState,
   damp,
   updateHumanoidRig,
   updateQuadrupedRig,
+  updateSheepRig,
   WorldVfxManager,
   type AnimState,
 } from "@/lib/graphics/animator";
-import {
-  AnimatedGlbActor,
-  GlbAssetLibrary,
-  type CharacterModelKey,
-  type NatureModelKey,
-} from "@/lib/graphics/glbLibrary";
 import { ITEMS } from "@/shared/items";
 import {
   INK_SCHOOLS,
@@ -130,28 +131,6 @@ function seededRand(seed: number): number {
   return x - Math.floor(x);
 }
 
-function getNpcGlbProfile(npcId: string): {
-  modelKey: CharacterModelKey;
-  npcPreset: "eli" | "elisha" | "david" | "jacob" | "esau" | "bezalel";
-  height: number;
-} {
-  switch (npcId) {
-    case "npc_eli":
-      return { modelKey: "sage", npcPreset: "eli", height: 2.08 };
-    case "npc_elisha":
-      return { modelKey: "sage", npcPreset: "elisha", height: 2.08 };
-    case "npc_david":
-      return { modelKey: "shepherd", npcPreset: "david", height: 1.88 };
-    case "npc_jacob":
-      return { modelKey: "shepherd", npcPreset: "jacob", height: 2.02 };
-    case "npc_esau":
-      return { modelKey: "shepherd", npcPreset: "esau", height: 2.08 };
-    case "npc_bezalel":
-    default:
-      return { modelKey: "warrior", npcPreset: "bezalel", height: 2.06 };
-  }
-}
-
 export function WorldCanvas({
   myPlayerId,
   players,
@@ -175,7 +154,6 @@ export function WorldCanvas({
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [labels, setLabels] = useState<OverlayLabel[]>([]);
   const [projectedSplats, setProjectedSplats] = useState<ProjectedSplat[]>([]);
-  const [modelProgress, setModelProgress] = useState<{ loaded: number; total: number } | null>(null);
 
   const playersRef = useRef(players);
   const monstersRef = useRef(monsters);
@@ -220,21 +198,20 @@ export function WorldCanvas({
 
     const mats = createAlbionMaterialPack();
     const sky = createAlbionSkyDome();
-    const glbLib = new GlbAssetLibrary();
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#cbe2f0");
-    scene.fog = new THREE.FogExp2("#ebdfc4", 0.0085);
+    scene.background = new THREE.Color("#e8e0cc");
+    scene.fog = new THREE.FogExp2("#e6dac0", 0.0095);
     scene.add(sky.skyGroup);
 
     const vfx = new WorldVfxManager(scene, mats);
 
-    // Albion Online signature tighter isometric-leaning FOV (37 deg)
+    // Crisp isometric-leaning tactical RPG FOV (37 deg)
     const camera = new THREE.PerspectiveCamera(
       37,
       container.clientWidth / Math.max(1, container.clientHeight),
       0.5,
-      190
+      200
     );
 
     const renderer = new THREE.WebGLRenderer({
@@ -246,19 +223,23 @@ export function WorldCanvas({
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.04;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(renderer.domElement);
 
-    // === ALBION GOLDEN-HOUR THREE-POINT PAINTERLY LIGHTING ===
-    const hemi = new THREE.HemisphereLight("#dff2ff", "#b58e5e", 1.04);
+    // Procedural sunlit desert sky + sand bounce PMREM reflections for faceted bronze scale armor & shield!
+    const desertEnvMap = createDesertEnvMap(renderer);
+    scene.environment = desertEnvMap;
+
+    // === SUN-DRENCHED DESERT OASIS THREE-POINT LIGHTING ===
+    const hemi = new THREE.HemisphereLight("#f7f1de", "#bfa172", 1.15);
     scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight("#ffe8ba", 1.75);
+    const sun = new THREE.DirectionalLight("#fff2d4", 1.95);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.bias = -0.0005;
-    sun.shadow.normalBias = 0.035;
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.03;
     const shadowBound = 28;
     sun.shadow.camera.left = -shadowBound;
     sun.shadow.camera.right = shadowBound;
@@ -269,11 +250,11 @@ export function WorldCanvas({
     scene.add(sun);
     scene.add(sun.target);
 
-    const rimLight = new THREE.DirectionalLight("#9ed0ff", 0.5);
-    rimLight.position.set(-28, 20, -24);
+    const rimLight = new THREE.DirectionalLight("#f2e3c2", 0.42);
+    rimLight.position.set(-26, 18, -22);
     scene.add(rimLight);
 
-    // === HAND-PAINTED ALBION TERRAIN WITH MICRO-BUMP RELIEF ===
+    // === SUN-DRENCHED WIND-RIPPLED DESERT OASIS TERRAIN ===
     const terrainGeo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, 112, 112);
     terrainGeo.rotateX(-Math.PI / 2);
     terrainGeo.translate(WORLD_SIZE / 2, 0, WORLD_SIZE / 2);
@@ -289,9 +270,9 @@ export function WorldCanvas({
     const terrainMat = new THREE.MeshStandardMaterial({
       map: mats.terrainTexture,
       bumpMap: mats.terrainBumpTexture,
-      bumpScale: 0.06,
+      bumpScale: 0.045,
       roughness: 0.94,
-      metalness: 0.02,
+      metalness: 0.01,
     });
     const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
     terrainMesh.receiveShadow = true;
@@ -300,13 +281,13 @@ export function WorldCanvas({
         kind: "terrain",
         name: "Ground",
         actionVerb: "Walk here",
-        examine: "Sun-baked Levant soil of the Lands of Shiloh.",
+        examine: "Sun-baked desert sand and flagstones of the Lands of Shiloh.",
         color: "#ffffff",
       } satisfies WorldInteractTarget,
     };
     scene.add(terrainMesh);
 
-    // === ANIMATED CAUSTIC JORDAN RIVER ===
+    // === ANIMATED OASIS JORDAN RIVER ===
     const waterGeo = new THREE.PlaneGeometry(14, 54, 18, 60);
     waterGeo.rotateX(-Math.PI / 2);
     const wPos = waterGeo.attributes.position;
@@ -319,48 +300,61 @@ export function WorldCanvas({
     waterGeo.computeVertexNormals();
     const waterMat = new THREE.MeshStandardMaterial({
       map: mats.waterTexture,
-      color: "#7ae3f7",
-      roughness: 0.2,
-      metalness: 0.16,
+      color: "#69aeb3",
+      roughness: 0.24,
+      metalness: 0.14,
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.86,
     });
     const waterMesh = new THREE.Mesh(waterGeo, waterMat);
     waterMesh.position.y = -0.05;
     waterMesh.receiveShadow = true;
     scene.add(waterMesh);
 
-    // === SCULPTED ARCHITECTURAL LANDMARKS & CANYON MESAS ===
-    const { root: landmarks, animatedFlags } = buildAlbionLandmarks(mats);
+    // === FACETED DESERT ARCHITECTURE, DATE PALMS, STONE WELLS, RUINS, 3D FLAGSTONES & DUNES ===
+    const { root: landmarks, animatedFlags, swayingPalms } = buildAlbionLandmarks(mats);
     scene.add(landmarks);
 
-    // Group for upgraded CC0 GLB Village Props & Oasis Palms & Grazing Sheep!
-    const glbWorldProps = new THREE.Group();
-    scene.add(glbWorldProps);
-    const ambientAnimals: Array<{ actor: AnimatedGlbActor; pos: THREE.Vector3; yaw: number }> = [];
+    // Grazing Faceted Desert Awassi Sheep in Jacob's Pasture!
+    const ambientSheep: SheepRig[] = [];
+    const flockSpots: Array<[number, number, number]> = [
+      [10.2, 37.8, 0.7],
+      [13.4, 42.4, -1.2],
+      [16.8, 38.6, 2.3],
+      [11.8, 40.4, 0.2],
+    ];
+    flockSpots.forEach(([sx, sz, yaw], idx) => {
+      const sh = buildDesertSheep(mats, yaw, idx * 3.7 + 1.1);
+      sh.root.position.set(sx, getTerrainHeight(sx, sz), sz);
+      scene.add(sh.root);
+      ambientSheep.push(sh);
+    });
 
-    // === INSTANCED CURVED MEADOW GRASS & RIVER REEDS ===
+    // === INSTANCED ANGULAR LOW-POLY DESERT GRASS TUFTS & FACETED RIVER REEDS ===
     const dummy = new THREE.Object3D();
 
     const grassGeo = createCurvedGrassTuftGeometry();
     const grassMat = new THREE.MeshStandardMaterial({
-      color: "#8eb046",
+      color: "#748842",
       roughness: 0.88,
+      metalness: 0.01,
       side: THREE.DoubleSide,
+      flatShading: true,
     });
     const grassPositions: Array<[number, number, number]> = [];
-    for (let i = 0; i < 480; i++) {
+    for (let i = 0; i < 340; i++) {
       const gx = 5 + seededRand(i * 3.1 + 1) * (WORLD_SIZE - 10);
       const gz = 5 + seededRand(i * 7.3 + 2) * (WORLD_SIZE - 10);
-      if (getTerrainAt(gx, gz) === "grass") {
+      const tKind = getTerrainAt(gx, gz);
+      if (tKind === "grass" || (tKind === "sand" && seededRand(i * 11.7) > 0.72)) {
         grassPositions.push([gx, getTerrainHeight(gx, gz), gz]);
       }
     }
     const grassInst = new THREE.InstancedMesh(grassGeo, grassMat, grassPositions.length);
     grassPositions.forEach(([gx, gy, gz], idx) => {
       dummy.position.set(gx, gy, gz);
-      dummy.rotation.set(0, seededRand(idx * 5.7) * Math.PI * 2, (seededRand(idx * 2.1) - 0.5) * 0.18);
-      const sc = 0.72 + seededRand(idx * 9.3) * 0.78;
+      dummy.rotation.set(0, seededRand(idx * 5.7) * Math.PI * 2, (seededRand(idx * 2.1) - 0.5) * 0.16);
+      const sc = 0.68 + seededRand(idx * 9.3) * 0.72;
       dummy.scale.set(sc, sc, sc);
       dummy.updateMatrix();
       grassInst.setMatrixAt(idx, dummy.matrix);
@@ -368,9 +362,13 @@ export function WorldCanvas({
     grassInst.instanceMatrix.needsUpdate = true;
     scene.add(grassInst);
 
-    const reedGeo = new THREE.CapsuleGeometry(0.032, 0.95, 4, 8);
-    reedGeo.translate(0, 0.48, 0);
-    const reedMat = new THREE.MeshStandardMaterial({ color: "#5f8f3d", roughness: 0.86 });
+    const reedGeo = new THREE.CylinderGeometry(0.022, 0.036, 0.98, 5);
+    reedGeo.translate(0, 0.49, 0);
+    const reedMat = new THREE.MeshStandardMaterial({
+      color: "#5f7a38",
+      roughness: 0.88,
+      flatShading: true,
+    });
     const reedPositions: Array<[number, number, number]> = [];
     for (let z = 8; z <= 54; z += 1.2) {
       if (z >= 27 && z <= 32) continue;
@@ -442,7 +440,7 @@ export function WorldCanvas({
     const pickableRoot = new THREE.Group();
     scene.add(pickableRoot);
 
-    const swayingMeshes: Array<{ mesh: THREE.Object3D; phase: number; amp: number }> = [];
+    const swayingMeshes: Array<{ mesh: THREE.Object3D; phase: number; amp: number }> = [...swayingPalms];
     const resourceMeshes = new Map<
       string,
       {
@@ -451,7 +449,6 @@ export function WorldCanvas({
         group: THREE.Group;
         activePart: THREE.Object3D;
         depletedPart: THREE.Object3D;
-        glbUpgraded: boolean;
       }
     >();
 
@@ -461,7 +458,7 @@ export function WorldCanvas({
         swayingMeshes.push({
           mesh: built.swayRoot,
           phase: res.x * 0.7 + res.z,
-          amp: res.kind === "fishing_spot" ? 0.14 : 0.028,
+          amp: res.kind === "fishing_spot" ? 0.14 : 0.024,
         });
       }
       const interact: WorldInteractTarget = {
@@ -485,7 +482,6 @@ export function WorldCanvas({
         group: built.group,
         activePart: built.activePart,
         depletedPart: built.depletedPart,
-        glbUpgraded: false,
       });
     }
 
@@ -511,13 +507,12 @@ export function WorldCanvas({
       pickableRoot.add(built.group);
     }
 
-    // Living NPCs (instant sculpted fallback, auto-upgraded to rigged CC0 KayKit GLBs!)
+    // Living Faceted Desert NPCs (bespoke Old Testament outfits, keffiyehs, beards & gear!)
     const npcEntries: Array<{
       def: (typeof WORLD_NPCS)[number];
       interact: WorldInteractTarget;
-      fallbackRig?: HumanoidRig;
-      fallbackAnim: AnimState;
-      glbActor?: AnimatedGlbActor;
+      rig: HumanoidRig;
+      anim: AnimState;
       pos: THREE.Vector3;
       baseFacing: number;
     }> = [];
@@ -528,14 +523,15 @@ export function WorldCanvas({
         trimColor: npc.trimColor,
         skinColor: npc.skinColor,
         beardColor: npc.beardColor,
-        hasStaff: npc.hasStaff,
+        hasStaff: npc.hasStaff || npc.id === "npc_jacob",
+        npcId: npc.id,
       });
       const y = getTerrainHeight(npc.x, npc.z);
       rig.root.position.set(npc.x, y, npc.z);
       rig.root.rotation.y = npc.facing;
 
       const badge = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.18, 1),
+        new THREE.OctahedronGeometry(0.16, 0),
         new THREE.MeshBasicMaterial({ color: npc.questId ? "#facc15" : "#60a5fa" })
       );
       badge.position.y = 2.48;
@@ -561,247 +557,12 @@ export function WorldCanvas({
       npcEntries.push({
         def: npc,
         interact,
-        fallbackRig: rig,
-        fallbackAnim: createAnimState(npc.facing, npc.x * 1.3 + npc.z),
+        rig,
+        anim: createAnimState(npc.facing, npc.x * 1.3 + npc.z),
         pos: new THREE.Vector3(npc.x, y, npc.z),
         baseFacing: npc.facing,
       });
     }
-
-    // === UPGRADE WORLD TO STUDIO CC0 RIGGED GLB MODELS AS THEY FINISH LOADING ===
-    let glbPropsPlaced = false;
-    const upgradeLoadedGlbWorld = () => {
-      // 1. Upgrade NPCs to rigged KayKit GLB characters!
-      for (const npc of npcEntries) {
-        if (npc.glbActor) continue;
-        const prof = getNpcGlbProfile(npc.def.id);
-        const tmpl = glbLib.get(prof.modelKey);
-        if (!tmpl) continue;
-
-        if (npc.fallbackRig) {
-          pickableRoot.remove(npc.fallbackRig.root);
-          npc.fallbackRig = undefined;
-        }
-        const actor = new AnimatedGlbActor(
-          tmpl,
-          mats,
-          {
-            kind: "humanoid",
-            modelKey: prof.modelKey,
-            targetHeight: prof.height,
-            tintHex: npc.def.robeColor,
-            tintStrength: 0.36,
-            npcPreset: prof.npcPreset,
-          },
-          npc.baseFacing
-        );
-        actor.root.position.copy(npc.pos);
-
-        const badge = new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.18, 1),
-          new THREE.MeshBasicMaterial({ color: npc.def.questId ? "#facc15" : "#60a5fa" })
-        );
-        badge.position.y = prof.height + 0.45;
-        actor.root.add(badge);
-        animatedMonuments.push({ kind: "float", mesh: badge });
-
-        actor.root.traverse((c) => {
-          c.userData.interact = npc.interact;
-        });
-        pickableRoot.add(actor.root);
-        npc.glbActor = actor;
-      }
-
-      // 2. Upgrade Trees, Stumps, Rocks & Bushes to studio-sculpted Quaternius CC0 GLBs!
-      for (const entry of resourceMeshes.values()) {
-        if (entry.glbUpgraded) continue;
-        const kind = entry.def.kind;
-
-        if (kind === "acacia_tree" || kind === "cedar_tree") {
-          const idx = Math.abs(Math.round(entry.def.x + entry.def.z)) % 2;
-          const isNearRiver = Math.abs(entry.def.x - getRiverCenterX(entry.def.z)) < 8;
-          const treeKey: NatureModelKey =
-            kind === "cedar_tree"
-              ? idx === 0
-                ? "cedar_1"
-                : "cedar_2"
-              : isNearRiver && idx === 0
-                ? "palm_1"
-                : idx === 0
-                  ? "acacia_1"
-                  : "acacia_2";
-          if (!glbLib.has(treeKey) || !glbLib.has("stump")) continue;
-
-          const glbTree = glbLib.instantiateStaticProp(
-            treeKey,
-            kind === "cedar_tree" ? 5.2 : treeKey === "palm_1" ? 4.4 : 4.2,
-            kind === "cedar_tree" ? "#2e6b34" : "#8fae3e"
-          );
-          const glbStump = glbLib.instantiateStaticProp("stump", 0.65);
-          if (!glbTree || !glbStump) continue;
-
-          glbTree.rotation.y = seededRand(entry.def.x * 3.7 + entry.def.z) * Math.PI * 2;
-          glbStump.rotation.y = glbTree.rotation.y;
-
-          const sway = new THREE.Group();
-          sway.add(glbTree);
-          swayingMeshes.push({ mesh: sway, phase: entry.def.x * 0.7 + entry.def.z, amp: 0.022 });
-
-          entry.activePart.clear();
-          entry.activePart.add(sway);
-          entry.depletedPart.clear();
-          entry.depletedPart.add(glbStump);
-          entry.group.traverse((c) => {
-            c.userData.interact = entry.interact;
-          });
-          entry.glbUpgraded = true;
-        } else if (kind === "lentil_patch" || kind === "herb_tuft") {
-          if (!glbLib.has("bush_1")) continue;
-          const bush = glbLib.instantiateStaticProp(
-            "bush_1",
-            1.1,
-            kind === "lentil_patch" ? "#d9562e" : "#62a840"
-          );
-          if (!bush) continue;
-          bush.rotation.y = seededRand(entry.def.x * 5.1) * Math.PI * 2;
-          entry.activePart.clear();
-          entry.activePart.add(bush);
-          entry.group.traverse((c) => {
-            c.userData.interact = entry.interact;
-          });
-          entry.glbUpgraded = true;
-        } else {
-          entry.glbUpgraded = true;
-        }
-      }
-
-      // 3. Place CC0 Oasis Palms, Sculpted Village Well/Cart/Barrels, Decorative Rocks & Animated Grazing Sheep!
-      if (
-        !glbPropsPlaced &&
-        glbLib.has("palm_1") &&
-        glbLib.has("well") &&
-        glbLib.has("cart") &&
-        glbLib.has("barrel") &&
-        glbLib.has("rock_1") &&
-        glbLib.has("rock_2") &&
-        glbLib.has("sheep")
-      ) {
-        glbPropsPlaced = true;
-
-        // Swap procedural Shiloh Well & Sheep for studio CC0 GLB assets!
-        const oldWell = landmarks.getObjectByName("proceduralWell");
-        if (oldWell) oldWell.visible = false;
-        const oldSheep = landmarks.getObjectByName("proceduralSheep");
-        if (oldSheep) oldSheep.visible = false;
-
-        const glbWell = glbLib.instantiateStaticProp("well", 2.95);
-        if (glbWell) {
-          glbWell.position.set(27.5, getTerrainHeight(27.5, 27.8), 27.8);
-          glbWell.rotation.y = 0.4;
-          glbWorldProps.add(glbWell);
-        }
-
-        // Oasis Palm Trees framing the Jordan River banks
-        const palmSpots: Array<[number, number, number]> = [
-          [41.5, 22.5, 4.7],
-          [40.2, 34.5, 4.3],
-          [46.5, 25.0, 5.0],
-          [45.8, 37.5, 4.5],
-          [35.2, 16.5, 4.4],
-          [28.5, 16.5, 4.6],
-        ];
-        for (const [px, pz, h] of palmSpots) {
-          const palm = glbLib.instantiateStaticProp("palm_1", h);
-          if (palm) {
-            palm.position.set(px, getTerrainHeight(px, pz), pz);
-            palm.rotation.y = seededRand(px * 4.2 + pz) * Math.PI * 2;
-            glbWorldProps.add(palm);
-            swayingMeshes.push({ mesh: palm, phase: px + pz, amp: 0.025 });
-          }
-        }
-
-        // Merchant Cart & Barrel Clusters beside Shiloh Market Stalls!
-        const cart = glbLib.instantiateStaticProp("cart", 1.75);
-        if (cart) {
-          cart.position.set(24.4, getTerrainHeight(24.4, 34.2), 34.2);
-          cart.rotation.y = 0.65;
-          glbWorldProps.add(cart);
-        }
-        const barrelSpots: Array<[number, number]> = [
-          [26.2, 29.5],
-          [26.9, 29.8],
-          [37.8, 29.2],
-          [38.3, 29.8],
-          [16.2, 31.2],
-        ];
-        for (const [bx, bz] of barrelSpots) {
-          const barrel = glbLib.instantiateStaticProp("barrel", 0.88);
-          if (barrel) {
-            barrel.position.set(bx, getTerrainHeight(bx, bz), bz);
-            glbWorldProps.add(barrel);
-          }
-        }
-
-        // Studio-sculpted CC0 Boulders scattered across Quarry & Savanna
-        for (let i = 0; i < 36; i++) {
-          const rx = 5 + seededRand(i * 13.7 + 4) * (WORLD_SIZE - 10);
-          const rz = 5 + seededRand(i * 17.9 + 9) * (WORLD_SIZE - 10);
-          const t = getTerrainAt(rx, rz);
-          if (t !== "quarry" && t !== "sand" && t !== "grass") continue;
-          if (rx > 24 && rx < 40 && rz > 21 && rz < 37) continue;
-          const rk = glbLib.instantiateStaticProp(
-            i % 2 === 0 ? "rock_1" : "rock_2",
-            0.7 + seededRand(i * 5.2) * 1.15,
-            t === "quarry" ? "#b86b42" : "#b8ab92"
-          );
-          if (rk) {
-            rk.position.set(rx, getTerrainHeight(rx, rz) - 0.06, rz);
-            rk.rotation.y = seededRand(i * 8.1) * Math.PI * 2;
-            glbWorldProps.add(rk);
-          }
-        }
-
-        // Live Animated Grazing Sheep in Jacob's Pasture!
-        const sheepTmpl = glbLib.get("sheep");
-        if (sheepTmpl) {
-          const flock: Array<[number, number, number]> = [
-            [10.2, 37.8, 0.7],
-            [13.4, 42.4, -1.2],
-            [16.8, 38.6, 2.3],
-          ];
-          for (const [sx, sz, yaw] of flock) {
-            const actor = new AnimatedGlbActor(
-              sheepTmpl,
-              mats,
-              {
-                kind: "animal",
-                animalKey: "sheep",
-                targetHeight: 1.12,
-                coatHex: "#f7f2e4",
-                lightCoatHex: "#fffcf5",
-                shadowRadius: 0.62,
-              },
-              yaw
-            );
-            const sy = getTerrainHeight(sx, sz);
-            actor.root.position.set(sx, sy, sz);
-            glbWorldProps.add(actor.root);
-            ambientAnimals.push({ actor, pos: new THREE.Vector3(sx, sy, sz), yaw });
-          }
-        }
-      }
-    };
-
-    glbLib.onAnyReady(upgradeLoadedGlbWorld);
-    setModelProgress({ loaded: 0, total: 20 });
-    glbLib
-      .loadAll((loaded, total) => {
-        setModelProgress(loaded >= total ? null : { loaded, total });
-      })
-      .then(() => {
-        upgradeLoadedGlbWorld();
-        setModelProgress(null);
-      });
 
     // === ALBION 3D GROUND HOVER RING & CLICK-TO-WALK RIPPLE ===
     const hoverRingMat = new THREE.MeshBasicMaterial({
@@ -850,15 +611,13 @@ export function WorldCanvas({
     digBeacon.visible = false;
     scene.add(digBeacon);
 
-    // Dynamic entity caches (supports seamless upgrade from procedural fallback -> rigged GLB!)
+    // Dynamic faceted entity caches (0ms instant load, 100% cohesive desert faceted art style!)
     const playerEntities = new Map<
       string,
       {
-        fallbackRig?: HumanoidRig;
-        glbActor?: AnimatedGlbActor;
+        rig: HumanoidRig;
         anim: AnimState;
         eqKey: string;
-        usingGlb: boolean;
         currX: number;
         currZ: number;
         prevHp: number;
@@ -867,10 +626,8 @@ export function WorldCanvas({
     const monsterEntities = new Map<
       string,
       {
-        fallbackRig?: CharacterRig;
-        glbActor?: AnimatedGlbActor;
+        rig: CharacterRig;
         anim: AnimState;
-        usingGlb: boolean;
         currX: number;
         currZ: number;
         prevHp: number;
@@ -878,11 +635,11 @@ export function WorldCanvas({
     >();
     const groundItemMeshes = new Map<string, THREE.Group>();
 
-    // Smoothly damped Albion orbital camera state
-    let camPitch = 0.72;
-    let targetCamPitch = 0.72;
-    let camDistance = 21.0;
-    let targetCamDistance = 21.0;
+    // Smoothly damped orbital camera state (supports zooming close up to admire faceted armor!)
+    let camPitch = 0.66;
+    let targetCamPitch = 0.66;
+    let camDistance = 18.5;
+    let targetCamDistance = 18.5;
     let targetCamYaw = cameraYawRef.current;
     const camLookAt = new THREE.Vector3(32, 0.8, 32);
     const myPlayerWorldPos = new THREE.Vector3(32, 0, 32);
@@ -1051,7 +808,7 @@ export function WorldCanvas({
 
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      targetCamDistance = Math.max(10.5, Math.min(34, targetCamDistance + e.deltaY * 0.015));
+      targetCamDistance = Math.max(6.2, Math.min(34, targetCamDistance + e.deltaY * 0.015));
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1209,31 +966,18 @@ export function WorldCanvas({
         digBeacon.visible = false;
       }
 
-      // === SYNC & ANIMATE PLAYERS (Rigged KayKit Pilgrim GLB + AnimationMixer!) ===
+      // === SYNC & ANIMATE PLAYERS (Heroic Faceted Desert Traveler!) ===
       const livePlayerIds = new Set<string>();
       hasLocalPlayer = false;
-      const pilgrimTmpl = glbLib.get("pilgrim");
 
       for (const pl of playersRef.current) {
         livePlayerIds.add(pl.id);
         const eqKey = `${pl.robeColor}|${pl.equipment.weapon || ""}|${pl.equipment.shield || ""}|${pl.equipment.head || ""}|${pl.equipment.body || ""}`;
         let entry = playerEntities.get(pl.id);
-        const canUseGlb = Boolean(pilgrimTmpl);
-        const needsRebuild = !entry || entry.eqKey !== eqKey || (canUseGlb && !entry.usingGlb);
+        const needsRebuild = !entry || entry.eqKey !== eqKey;
 
         if (needsRebuild) {
-          if (entry?.fallbackRig) pickableRoot.remove(entry.fallbackRig.root);
-          if (entry?.glbActor) {
-            pickableRoot.remove(entry.glbActor.root);
-            entry.glbActor.dispose();
-          }
-
-          const bodyColor =
-            pl.equipment.body === "linen_ephod"
-              ? "#f2ead7"
-              : pl.equipment.body === "goliath_greaves"
-                ? "#c98b3e"
-                : pl.robeColor;
+          if (entry?.rig) pickableRoot.remove(entry.rig.root);
 
           const interact: WorldInteractTarget = {
             kind: "player",
@@ -1246,68 +990,33 @@ export function WorldCanvas({
           };
 
           const prevAnim = entry?.anim ?? createAnimState(pl.facing);
-
-          if (pilgrimTmpl) {
-            const actor = new AnimatedGlbActor(
-              pilgrimTmpl,
-              mats,
-              {
-                kind: "humanoid",
-                modelKey: "pilgrim",
-                targetHeight: 2.02,
-                tintHex: bodyColor,
-                tintStrength: 0.42,
-                weaponId: pl.equipment.weapon,
-                shieldId: pl.equipment.shield,
-                headId: pl.equipment.head,
-                bodyId: pl.equipment.body,
-                showPrayerSigil: true,
-              },
-              pl.facing
-            );
-            actor.root.traverse((c) => {
-              c.userData.interact = interact;
-            });
-            pickableRoot.add(actor.root);
-            entry = {
-              glbActor: actor,
-              anim: prevAnim,
-              eqKey,
-              usingGlb: true,
-              currX: entry?.currX ?? pl.x,
-              currZ: entry?.currZ ?? pl.z,
-              prevHp: pl.hp,
-            };
-          } else {
-            const rig = buildAlbionHumanoid(mats, {
-              robeColor: bodyColor,
-              trimColor: pl.equipment.body === "linen_ephod" ? "#3f78b8" : "#e5bc54",
-              weaponId: pl.equipment.weapon,
-              shieldId: pl.equipment.shield,
-              headId: pl.equipment.head,
-              bodyId: pl.equipment.body,
-            });
-            rig.root.traverse((c) => {
-              c.userData.interact = interact;
-            });
-            pickableRoot.add(rig.root);
-            entry = {
-              fallbackRig: rig,
-              anim: prevAnim,
-              eqKey,
-              usingGlb: false,
-              currX: entry?.currX ?? pl.x,
-              currZ: entry?.currZ ?? pl.z,
-              prevHp: pl.hp,
-            };
-          }
+          const rig = buildAlbionHumanoid(mats, {
+            robeColor: pl.robeColor,
+            trimColor: pl.equipment.body === "linen_ephod" ? "#3f78b8" : "#e5bc54",
+            weaponId: pl.equipment.weapon,
+            shieldId: pl.equipment.shield,
+            headId: pl.equipment.head,
+            bodyId: pl.equipment.body,
+            isPlayer: true,
+          });
+          rig.root.traverse((c) => {
+            c.userData.interact = interact;
+          });
+          pickableRoot.add(rig.root);
+          entry = {
+            rig,
+            anim: prevAnim,
+            eqKey,
+            currX: entry?.currX ?? pl.x,
+            currZ: entry?.currZ ?? pl.z,
+            prevHp: pl.hp,
+          };
           playerEntities.set(pl.id, entry);
         }
 
         const pEntry = entry!;
         if (pl.hp < pEntry.prevHp) {
           pEntry.anim.hitRecoil = 1.0;
-          pEntry.glbActor?.triggerHit();
         }
         pEntry.prevHp = pl.hp;
 
@@ -1332,38 +1041,23 @@ export function WorldCanvas({
             ? Math.atan2(moveDx, moveDz)
             : pl.facing;
 
-        if (pEntry.glbActor) {
-          pEntry.glbActor.root.position.copy(tempPos);
-          pEntry.glbActor.updateHumanoid(
-            {
-              action: pl.action,
-              visualSpeed,
-              targetYaw: desiredYaw,
-              worldPos: tempPos,
-              isPraying: pl.activePrayerInks.length > 0 && pl.action === "idle",
-            },
-            dt,
-            vfx
-          );
-        } else if (pEntry.fallbackRig) {
-          pEntry.fallbackRig.root.position.copy(tempPos);
-          updateHumanoidRig(
-            pEntry.fallbackRig,
-            pEntry.anim,
-            {
-              action: pl.action,
-              visualSpeed,
-              targetYaw: desiredYaw,
-              worldPos: tempPos,
-            },
-            dt,
-            t,
-            vfx
-          );
-        }
+        pEntry.rig.root.position.copy(tempPos);
+        updateHumanoidRig(
+          pEntry.rig,
+          pEntry.anim,
+          {
+            action: pl.action,
+            visualSpeed,
+            targetYaw: desiredYaw,
+            worldPos: tempPos,
+          },
+          dt,
+          t,
+          vfx
+        );
 
         // Active Living Prayer Sigil overhead
-        const sigil = pEntry.glbActor?.prayerSigil ?? pEntry.fallbackRig?.prayerSigil;
+        const sigil = pEntry.rig.prayerSigil;
         if (sigil) {
           if (pl.activePrayerInks.length > 0) {
             sigil.visible = true;
@@ -1384,92 +1078,45 @@ export function WorldCanvas({
           myPlayerWorldPos.set(pEntry.currX, y, pEntry.currZ);
           camLookAt.x = damp(camLookAt.x, pEntry.currX, 8.5, dt);
           camLookAt.z = damp(camLookAt.z, pEntry.currZ, 8.5, dt);
-          camLookAt.y = damp(camLookAt.y, y + 0.95, 8.5, dt);
+          camLookAt.y = damp(camLookAt.y, y + 1.0, 8.5, dt);
         }
       }
 
       for (const [id, entry] of playerEntities.entries()) {
         if (!livePlayerIds.has(id)) {
-          if (entry.fallbackRig) pickableRoot.remove(entry.fallbackRig.root);
-          if (entry.glbActor) {
-            pickableRoot.remove(entry.glbActor.root);
-            entry.glbActor.dispose();
-          }
+          pickableRoot.remove(entry.rig.root);
           playerEntities.delete(id);
         }
       }
 
-      // === ANIMATE LIVING NPCs (Smooth Turn-to-Greet & Real Skeletal Idle!) ===
+      // === ANIMATE LIVING DESERT NPCs ===
       for (const npc of npcEntries) {
         const distToPlayer = hasLocalPlayer ? npc.pos.distanceTo(myPlayerWorldPos) : 99;
-        const greetYaw =
-          distToPlayer < 6.5
-            ? Math.atan2(myPlayerWorldPos.x - npc.pos.x, myPlayerWorldPos.z - npc.pos.z)
-            : npc.baseFacing;
-
-        if (npc.glbActor) {
-          npc.glbActor.updateHumanoid(
-            {
-              action: "idle",
-              visualSpeed: 0,
-              targetYaw: greetYaw,
-              worldPos: npc.pos,
-            },
-            dt
-          );
-        } else if (npc.fallbackRig) {
-          updateHumanoidRig(
-            npc.fallbackRig,
-            npc.fallbackAnim,
-            {
-              action: "idle",
-              visualSpeed: 0,
-              targetYaw: npc.baseFacing,
-              lookAtWorldPos: distToPlayer < 8.5 ? myPlayerWorldPos : null,
-              worldPos: npc.pos,
-            },
-            dt,
-            t
-          );
-        }
-      }
-
-      // === ANIMATE GRAZING SHEEP IN JACOB'S PASTURE ===
-      for (const sh of ambientAnimals) {
-        sh.actor.updateAnimal(
+        updateHumanoidRig(
+          npc.rig,
+          npc.anim,
           {
+            action: "idle",
             visualSpeed: 0,
-            targetYaw: sh.yaw,
-            inCombat: false,
-            worldPos: sh.pos,
-            grazing: true,
+            targetYaw: npc.baseFacing,
+            lookAtWorldPos: distToPlayer < 8.5 ? myPlayerWorldPos : null,
+            worldPos: npc.pos,
           },
           dt,
           t
         );
       }
 
-      // === SYNC & ANIMATE MONSTERS (Rigged CC0 Jackals, Lions, Scouts & Towering Goliath!) ===
+      // === ANIMATE GRAZING AWASSI DESERT SHEEP IN JACOB'S PASTURE ===
+      for (const sh of ambientSheep) {
+        updateSheepRig(sh, dt, t);
+      }
+
+      // === SYNC & ANIMATE FACETED MONSTERS (Jackals, Lions, Philistine Scouts & Towering Goliath!) ===
       for (const m of monstersRef.current) {
         let entry = monsterEntities.get(m.id);
-        const targetGlbKey =
-          m.species === "goliath"
-            ? "champion"
-            : m.species === "philistine_scout"
-              ? "warrior"
-              : m.species === "lion"
-                ? "lion"
-                : "jackal";
-        const mTmpl = glbLib.get(targetGlbKey);
-        const canUseGlb = Boolean(mTmpl);
 
-        if (!entry || (canUseGlb && !entry.usingGlb)) {
-          if (entry?.fallbackRig) pickableRoot.remove(entry.fallbackRig.root);
-          if (entry?.glbActor) {
-            pickableRoot.remove(entry.glbActor.root);
-            entry.glbActor.dispose();
-          }
-
+        if (!entry) {
           const def = WORLD_MONSTERS.find((d) => d.id === m.id);
           const interact: WorldInteractTarget = {
             kind: "monster",
@@ -1481,78 +1128,28 @@ export function WorldCanvas({
             ringRadius: m.species === "goliath" ? 1.85 : 1.05,
           };
 
-          if (mTmpl) {
-            let actor: AnimatedGlbActor;
-            if (m.species === "goliath" || m.species === "philistine_scout") {
-              const isGoliath = m.species === "goliath";
-              actor = new AnimatedGlbActor(
-                mTmpl,
-                mats,
-                {
-                  kind: "humanoid",
-                  modelKey: isGoliath ? "champion" : "warrior",
-                  targetHeight: isGoliath ? 2.08 * m.scale : 2.05 * m.scale,
-                  tintHex: isGoliath ? "#9e221b" : "#a8442a",
-                  tintStrength: 0.45,
-                  npcPreset: isGoliath ? "goliath" : "scout",
-                },
-                m.facing
-              );
-            } else {
-              const isLion = m.species === "lion";
-              actor = new AnimatedGlbActor(
-                mTmpl,
-                mats,
-                {
-                  kind: "animal",
-                  animalKey: isLion ? "lion" : "jackal",
-                  targetHeight: (isLion ? 1.38 : 1.08) * m.scale,
-                  coatHex: isLion ? "#d69436" : "#c79a61",
-                  lightCoatHex: isLion ? "#f2d89b" : "#ebd8b5",
-                  shadowRadius: (isLion ? 1.08 : 0.78) * m.scale,
-                },
-                m.facing
-              );
-            }
-            actor.root.traverse((c) => {
-              c.userData.interact = interact;
-            });
-            pickableRoot.add(actor.root);
-            entry = {
-              glbActor: actor,
-              anim: entry?.anim ?? createAnimState(m.facing, m.x * 2.1 + m.z),
-              usingGlb: true,
-              currX: entry?.currX ?? m.x,
-              currZ: entry?.currZ ?? m.z,
-              prevHp: m.hp,
-            };
-          } else {
-            const rig = buildAlbionMonster(m.species, m.scale, mats);
-            rig.root.traverse((c) => {
-              c.userData.interact = interact;
-            });
-            pickableRoot.add(rig.root);
-            entry = {
-              fallbackRig: rig,
-              anim: createAnimState(m.facing, m.x * 2.1 + m.z),
-              usingGlb: false,
-              currX: m.x,
-              currZ: m.z,
-              prevHp: m.hp,
-            };
-          }
+          const rig = buildAlbionMonster(m.species, m.scale, mats);
+          rig.root.traverse((c) => {
+            c.userData.interact = interact;
+          });
+          pickableRoot.add(rig.root);
+          entry = {
+            rig,
+            anim: createAnimState(m.facing, m.x * 2.1 + m.z),
+            currX: m.x,
+            currZ: m.z,
+            prevHp: m.hp,
+          };
           monsterEntities.set(m.id, entry);
         }
 
         const mEntry = entry!;
         const alive = m.deadUntil <= now;
-        const rootObj = mEntry.glbActor?.root ?? mEntry.fallbackRig?.root;
-        if (rootObj) rootObj.visible = alive;
+        mEntry.rig.root.visible = alive;
 
         if (alive) {
           if (m.hp < mEntry.prevHp) {
             mEntry.anim.hitRecoil = 1.0;
-            mEntry.glbActor?.triggerHit();
           }
           mEntry.prevHp = m.hp;
 
@@ -1570,67 +1167,37 @@ export function WorldCanvas({
           const my = getTerrainHeight(mEntry.currX, mEntry.currZ);
           tempPos.set(mEntry.currX, my, mEntry.currZ);
 
-          if (mEntry.glbActor) {
-            mEntry.glbActor.root.position.copy(tempPos);
-            if (mEntry.glbActor.isAnimal) {
-              mEntry.glbActor.updateAnimal(
-                {
-                  visualSpeed,
-                  targetYaw: m.facing,
-                  inCombat: m.inCombat,
-                  worldPos: tempPos,
-                  scale: m.scale,
-                },
-                dt,
-                t,
-                vfx
-              );
-            } else {
-              mEntry.glbActor.updateHumanoid(
-                {
-                  action: visualSpeed > 0.35 ? "walking" : m.inCombat ? "combat" : "idle",
-                  visualSpeed,
-                  targetYaw: m.facing,
-                  worldPos: tempPos,
-                  scale: m.scale,
-                },
-                dt,
-                vfx
-              );
-            }
-          } else if (mEntry.fallbackRig) {
-            mEntry.fallbackRig.root.position.copy(tempPos);
-            if (mEntry.fallbackRig.kind === "humanoid") {
-              updateHumanoidRig(
-                mEntry.fallbackRig,
-                mEntry.anim,
-                {
-                  action: visualSpeed > 0.35 ? "walking" : m.inCombat ? "combat" : "idle",
-                  visualSpeed,
-                  targetYaw: m.facing,
-                  worldPos: tempPos,
-                  scale: m.scale,
-                },
-                dt,
-                t,
-                vfx
-              );
-            } else {
-              updateQuadrupedRig(
-                mEntry.fallbackRig,
-                mEntry.anim,
-                {
-                  visualSpeed,
-                  targetYaw: m.facing,
-                  inCombat: m.inCombat,
-                  worldPos: tempPos,
-                  scale: m.scale,
-                },
-                dt,
-                t,
-                vfx
-              );
-            }
+          mEntry.rig.root.position.copy(tempPos);
+          if (mEntry.rig.kind === "humanoid") {
+            updateHumanoidRig(
+              mEntry.rig,
+              mEntry.anim,
+              {
+                action: visualSpeed > 0.35 ? "walking" : m.inCombat ? "combat" : "idle",
+                visualSpeed,
+                targetYaw: m.facing,
+                worldPos: tempPos,
+                scale: m.scale,
+              },
+              dt,
+              t,
+              vfx
+            );
+          } else {
+            updateQuadrupedRig(
+              mEntry.rig,
+              mEntry.anim,
+              {
+                visualSpeed,
+                targetYaw: m.facing,
+                inCombat: m.inCombat,
+                worldPos: tempPos,
+                scale: m.scale,
+              },
+              dt,
+              t,
+              vfx
+            );
           }
         }
       }
@@ -1701,7 +1268,7 @@ export function WorldCanvas({
       // Update Sky Dome, Sun Shadow Frustum, Camera & 3D VFX
       sky.update(t, camLookAt.x, camLookAt.z);
 
-      sun.position.set(camLookAt.x + 18, 34, camLookAt.z + 14);
+      sun.position.set(camLookAt.x + 19, 32, camLookAt.z + 15);
       sun.target.position.copy(camLookAt);
 
       const yaw = cameraYawRef.current;
@@ -1818,11 +1385,7 @@ export function WorldCanvas({
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("resize", onResize);
-      for (const p of playerEntities.values()) p.glbActor?.dispose();
-      for (const m of monsterEntities.values()) m.glbActor?.dispose();
-      for (const n of npcEntries) n.glbActor?.dispose();
-      for (const a of ambientAnimals) a.actor.dispose();
-      glbLib.dispose();
+      desertEnvMap.dispose();
       vfx.dispose();
       sky.dispose();
       mats.dispose();
@@ -1835,7 +1398,7 @@ export function WorldCanvas({
 
   return (
     <div ref={containerRef} className="relative h-full w-full select-none overflow-hidden bg-[#1c1712]">
-      {/* Albion-styled Action Hover Banner */}
+      {/* Action Hover Banner */}
       <div className="pointer-events-none absolute left-3 top-3 z-20 rounded border border-[#9e804c]/80 bg-[#1a140e]/88 px-3 py-1.5 text-xs font-bold shadow-lg backdrop-blur-xs">
         {hoverTarget ? (
           <span>
@@ -1852,13 +1415,6 @@ export function WorldCanvas({
           </span>
         )}
       </div>
-
-      {/* Subtle Rigged 3D Model Stream Indicator */}
-      {modelProgress && (
-        <div className="pointer-events-none absolute bottom-3 left-3 z-20 rounded border border-[#a8823c]/70 bg-[#17120c]/85 px-2.5 py-1 text-[11px] font-semibold text-[#f5d76e] shadow">
-          Loading Rigged 3D Models ({modelProgress.loaded}/{modelProgress.total})…
-        </div>
-      )}
 
       {/* Projected 3D Labels, Health Bars & OSRS Overhead Chat */}
       <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">

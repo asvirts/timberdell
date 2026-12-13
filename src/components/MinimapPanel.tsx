@@ -46,18 +46,18 @@ export function MinimapPanel({
         const kind = getTerrainAt(x, z);
         ctx.fillStyle =
           kind === "water"
-            ? "#2d7c96"
+            ? "#3f878f"
             : kind === "road"
-              ? "#baa278"
+              ? "#ccb386"
               : kind === "stone"
-                ? "#9c917d"
+                ? "#c9bc9e"
                 : kind === "quarry"
-                  ? "#b87448"
+                  ? "#c48e60"
                   : kind === "farmland"
-                    ? "#85683d"
+                    ? "#aa8758"
                     : kind === "sand"
-                      ? "#d6bc82"
-                      : "#7d9149";
+                      ? "#dbc291"
+                      : "#c7ba80";
         ctx.fillRect(x * scale, z * scale, Math.ceil(scale), Math.ceil(scale));
       }
     }
